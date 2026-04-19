@@ -1,0 +1,11 @@
+node_modules
+playwright-report
+test-results
+.playwright
+
+# Playwright
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
+/.pc-live/

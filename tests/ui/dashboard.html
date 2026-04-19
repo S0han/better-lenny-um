@@ -1,0 +1,991 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Better-Lenny-Um</title>
+    <style>
+      body { font-family: Arial, sans-serif; margin: 16px; color: #111827; background: #f9fafb; min-height: calc(100vh - 32px); }
+      h1 { margin: 0 0 12px; font-size: 22px; }
+      .layout-row { display: flex; gap: 16px; align-items: stretch; flex-wrap: nowrap; min-height: calc(100vh - 210px); }
+      .panel { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+      .panel h2 { margin: 0 0 8px; font-size: 16px; }
+      .controls-panel { width: 100%; }
+      .left {
+        flex: 0 1 clamp(220px, 32vw, 420px);
+        width: clamp(220px, 32vw, 420px);
+        min-width: 0;
+        max-width: 100%;
+        display: flex;
+        flex-direction: column;
+      }
+      .right { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+      button { padding: 8px 12px; margin: 4px 6px 4px 0; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; cursor: pointer; }
+      button:hover { background: #f3f4f6; }
+      .test-item { padding: 8px; border-bottom: 1px solid #f3f4f6; }
+      .test-title { font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .status { font-size: 12px; padding: 2px 8px; border-radius: 999px; margin-left: 8px; }
+      .pending { background: #f3f4f6; color: #374151; }
+      .running { background: #ffedd5; color: #9a3412; }
+      .passed { background: #dcfce7; color: #166534; }
+      .failed, .timedout, .interrupted { background: #fee2e2; color: #991b1b; }
+      .skipped { background: #fef9c3; color: #854d0e; }
+      .step-list { margin: 8px 0 0 0; padding-left: 20px; }
+      .step-item { margin: 4px 0; }
+      .step-label { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .steps-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+      .steps-table th, .steps-table td { border-bottom: 1px solid #f3f4f6; padding: 7px 6px; text-align: left; vertical-align: top; }
+      .steps-table th { font-size: 12px; color: #6b7280; font-weight: 600; }
+      .steps-table td.stepno-col { width: 12%; color: #6b7280; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .steps-table td.command-col { width: 20%; font-weight: 600; }
+      .steps-table td.target-col { width: 35%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .steps-table td.value-col { width: 23%; color: #374151; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .steps-table td.status-col { width: 12%; font-weight: 700; font-size: 14px; }
+      .steps-table tr.step-running td.command-col,
+      .steps-table tr.step-running td.target-col,
+      .steps-table tr.step-running td.value-col { color: #c2410c; }
+      .steps-table tr.step-running td.status-col { color: #c2410c; }
+      .steps-table tr.step-pass td.status-col { color: #16a34a; }
+      .steps-table tr.step-fail td.status-col { color: #dc2626; }
+      .meta { font-size: 12px; color: #6b7280; margin: 6px 0; }
+      .spec-list {
+        flex: 1;
+        overflow: auto;
+        border: 1px solid #e5e7eb;
+        padding: 8px;
+        border-radius: 8px;
+        background: #fff;
+        min-height: 220px;
+        max-height: 70vh;
+        resize: vertical;
+      }
+      #selectedPreviewContainer {
+        flex: 1;
+        min-height: 220px;
+        overflow: auto;
+        resize: vertical;
+      }
+      .skip-tag { display: inline-block; font-size: 12px; padding: 3px 8px; background: #fff7ed; color: #9a3412; border: 1px solid #fed7aa; border-radius: 999px; margin-right: 6px; }
+      input[type="text"] { padding: 8px; width: 240px; border: 1px solid #d1d5db; border-radius: 6px; }
+      .feedback { font-size: 12px; margin: 6px 0; min-height: 16px; }
+      .feedback.ok { color: #166534; }
+      .feedback.error { color: #991b1b; }
+      .control-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .spec-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+      .spec-label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+      .spec-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .spec-row.selectable { cursor: pointer; border-radius: 6px; padding: 4px 6px; }
+      .spec-row.selectable:hover { background: #f9fafb; }
+      .spec-row.selected { background: #eff6ff; border: 1px solid #bfdbfe; }
+      .spec-row.running { background: #fff7ed; border: 1px solid #fed7aa; }
+      .spec-row.group-header {
+        cursor: default;
+        border-radius: 6px;
+        padding: 6px 6px;
+        margin: 8px 0 4px;
+        background: #f3f4f6;
+        border: 1px solid #e5e7eb;
+        font-weight: 700;
+      }
+      .spec-row.group-header.running-group {
+        background: #fff7ed;
+        border-color: #fed7aa;
+      }
+      .spec-row.subtest-row {
+        margin-left: 12px;
+        padding-left: 10px;
+        border-left: 2px solid #e5e7eb;
+      }
+      .result-icon { width: 18px; text-align: center; font-weight: 700; font-size: 14px; color: #9ca3af; }
+      .result-icon.pass { color: #16a34a; }
+      .result-icon.fail { color: #dc2626; }
+      .result-icon.none { color: transparent; }
+      body.compact { margin: 10px; min-height: calc(100vh - 20px); }
+      body.compact h1 { font-size: 18px; margin-bottom: 8px; }
+      body.compact .panel { padding: 8px; }
+      body.compact .panel h2 { font-size: 14px; }
+      body.compact .steps-table { font-size: 12px; }
+      body.compact .spec-list,
+      body.compact #selectedPreviewContainer { min-height: 180px; }
+      body.compact .left {
+        flex-basis: clamp(200px, 30vw, 340px);
+        width: clamp(200px, 30vw, 340px);
+      }
+      body.compact button { padding: 6px 10px; margin: 3px 4px 3px 0; }
+      body.compact .meta { font-size: 11px; }
+
+      @media (max-width: 1320px) {
+        .layout-row { flex-wrap: nowrap; min-height: unset; }
+        .left {
+          flex-basis: clamp(190px, 30vw, 320px);
+          width: clamp(190px, 30vw, 320px);
+        }
+        .spec-list { min-height: 200px; max-height: 45vh; }
+        #selectedPreviewContainer { min-height: 200px; }
+      }
+      @media (max-width: 980px) {
+        .layout-row { flex-wrap: wrap; }
+        .left, .right { min-width: 100%; max-width: 100%; width: 100%; }
+      }
+      @media (max-width: 760px) {
+        input[type="text"] { width: 100%; max-width: 100%; }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Better-Lenny-Um</h1>
+
+    <div class="panel controls-panel">
+        <h2>Run Controls</h2>
+        <div class="control-row">
+          <button id="runBtn">Run</button>
+          <button id="runBatchBtn">Run Batch</button>
+          <button id="runAllBtn">Run All</button>
+          <button id="pauseBtn">Pause</button>
+          <button id="resumeBtn">Resume</button>
+          <button id="stopBtn">Stop</button>
+        </div>
+        <p class="feedback" id="feedback"></p>
+        <p class="meta" id="runMeta">Loading...</p>
+        <p class="meta">Use Run All for the full suite. Or click Run beside any individual test in the left list.</p>
+    </div>
+
+    <div class="layout-row">
+      <div class="panel left">
+        <h2>Selectable Tests</h2>
+        <div class="spec-list" id="specList"></div>
+      </div>
+
+      <div class="panel right">
+        <h2>Step Skip Controls</h2>
+        <input id="skipPattern" type="text" placeholder="e.g. click id=broker_data" />
+        <button id="addSkipBtn">Skip Matching Steps</button>
+        <div id="skipTags" style="margin-top:8px;"></div>
+
+        <h2 style="margin-top:14px;">Current Test Steps</h2>
+        <div id="selectedPreviewContainer"></div>
+      </div>
+    </div>
+
+    <script>
+      const specList = document.getElementById("specList");
+      const runMeta = document.getElementById("runMeta");
+      const skipPatternInput = document.getElementById("skipPattern");
+      const skipTags = document.getElementById("skipTags");
+      const selectedPreviewContainer = document.getElementById("selectedPreviewContainer");
+      const feedback = document.getElementById("feedback");
+      const runBtn = document.getElementById("runBtn");
+      const runBatchBtn = document.getElementById("runBatchBtn");
+      const runAllBtn = document.getElementById("runAllBtn");
+      const pauseBtn = document.getElementById("pauseBtn");
+      const resumeBtn = document.getElementById("resumeBtn");
+      const stopBtn = document.getElementById("stopBtn");
+      let previewsByKey = {};
+      let latestState = {};
+      let allPreviewKeys = [];
+      let selectedPreviewKey = null;
+      let groupedPreviews = [];
+      let lastRunId = "";
+      let retainedStatusByPreviewKey = {};
+      let lastSpecsSignature = "";
+      let lastSpecsRefreshAt = 0;
+
+      function updateResponsiveMode() {
+        const shouldCompact = window.innerWidth < 1100 || window.innerHeight < 760;
+        document.body.classList.toggle("compact", shouldCompact);
+      }
+
+      async function api(path, method = "GET", body) {
+        const res = await fetch(path, {
+          method,
+          cache: "no-store",
+          headers: { "Content-Type": "application/json" },
+          body: body ? JSON.stringify(body) : undefined
+        });
+        const json = await res.json();
+        return { okHttp: res.ok, status: res.status, ...json };
+      }
+
+      function buildSpecsSignature(previews) {
+        return (previews || [])
+          .map((preview) => {
+            const key = preview.key || `${preview.spec} :: ${preview.title}`;
+            const stepsCount = Array.isArray(preview.steps) ? preview.steps.length : 0;
+            return `${key}::${stepsCount}`;
+          })
+          .sort()
+          .join("|");
+      }
+
+      async function loadSpecs(preloadedData) {
+        const data = preloadedData || (await api("/api/tests"));
+        previewsByKey = {};
+        allPreviewKeys = [];
+        groupedPreviews = [];
+        const groupMap = new Map();
+        (data.previews || []).forEach((preview) => {
+          const key = preview.key || `${preview.spec} :: ${preview.title}`;
+          previewsByKey[key] = preview;
+          allPreviewKeys.push(key);
+          if (!groupMap.has(preview.spec)) {
+            const group = { spec: preview.spec, keys: [] };
+            groupMap.set(preview.spec, group);
+            groupedPreviews.push(group);
+          }
+          groupMap.get(preview.spec).keys.push(key);
+        });
+        specList.innerHTML = "";
+        groupedPreviews.forEach((group) => {
+          const header = document.createElement("div");
+          header.className = "spec-row group-header";
+          header.setAttribute("data-group-spec", group.spec);
+          const specLabel = group.spec.split("/").pop() || group.spec;
+          header.innerHTML = `
+            <div class="spec-label">
+              <span class="spec-text">${specLabel}</span>
+            </div>
+            <span class="result-icon none" data-group-icon-for="${group.spec}"></span>
+          `;
+          header.title = group.spec;
+          specList.appendChild(header);
+
+          group.keys.forEach((key) => {
+            const preview = previewsByKey[key];
+            const titleText = preview?.title || key;
+            const row = document.createElement("div");
+            row.className = "spec-row selectable subtest-row";
+            row.setAttribute("data-key", key);
+            row.innerHTML = `
+              <div class="spec-label">
+                <span class="spec-text">${titleText}</span>
+              </div>
+              <span class="result-icon none" data-icon-for="${key}"></span>
+            `;
+            row.title = preview?.spec || "";
+            row.addEventListener("click", () => {
+              selectedPreviewKey = key;
+              refreshSelectionHighlight();
+              renderSelectedPreview(latestState);
+            });
+            specList.appendChild(row);
+          });
+        });
+
+        if (!selectedPreviewKey && allPreviewKeys.length) {
+          selectedPreviewKey = allPreviewKeys[0];
+        }
+        refreshSelectionHighlight();
+        lastSpecsSignature = buildSpecsSignature(data.previews || []);
+      }
+
+      async function refreshSpecsIfChanged() {
+        const now = Date.now();
+        if (now - lastSpecsRefreshAt < 3000) {
+          return;
+        }
+        lastSpecsRefreshAt = now;
+        const data = await api("/api/tests");
+        const nextSignature = buildSpecsSignature(data.previews || []);
+        if (nextSignature === lastSpecsSignature) {
+          return;
+        }
+        const previousSelection = selectedPreviewKey;
+        await loadSpecs(data);
+        if (previousSelection && previewsByKey[previousSelection]) {
+          selectedPreviewKey = previousSelection;
+          refreshSelectionHighlight();
+        }
+      }
+
+      function refreshSelectionHighlight() {
+        Array.from(specList.querySelectorAll(".spec-row")).forEach((row) => {
+          const key = row.getAttribute("data-key");
+          row.classList.toggle("selected", key === selectedPreviewKey);
+        });
+      }
+
+      function resolvePreviewKeyFromRuntimeTest(runtimeTest) {
+        if (!runtimeTest) return "";
+        if (runtimeTest.key && previewsByKey[runtimeTest.key]) {
+          return runtimeTest.key;
+        }
+        const runtimeTitle = String(runtimeTest.title || "");
+        const runtimeLeafTitle = runtimeTitle.split(" > ").pop()?.trim() || runtimeTitle.trim();
+        const match = allPreviewKeys.find((key) => {
+          const preview = previewsByKey[key];
+          if (!preview || preview.spec !== runtimeTest.file) return false;
+          return (
+            runtimeTitle === preview.title ||
+            runtimeTitle.endsWith(`> ${preview.title}`) ||
+            runtimeLeafTitle === preview.title
+          );
+        });
+        return match || "";
+      }
+
+      function updateRunningSpecHighlight(state) {
+        const tests = state.tests || [];
+        const running = pickFocusedRuntimeTest(state);
+        const runningKey = resolvePreviewKeyFromRuntimeTest(running);
+        const runningSpec = running ? running.file : "";
+        const hasRunningTests = tests.some((t) => isRuntimeTestActive(t));
+        Array.from(specList.querySelectorAll(".spec-row")).forEach((row) => {
+          const key = row.getAttribute("data-key");
+          if (key) {
+            row.classList.toggle("running", Boolean(runningKey) && key === runningKey);
+          }
+        });
+        Array.from(specList.querySelectorAll(".spec-row.group-header")).forEach((row) => {
+          const spec = row.getAttribute("data-group-spec");
+          row.classList.toggle("running-group", Boolean(runningSpec) && spec === runningSpec);
+        });
+        if (hasRunningTests && runningKey && previewsByKey[runningKey]) {
+          selectedPreviewKey = runningKey;
+          refreshSelectionHighlight();
+        }
+      }
+
+      function effectiveTestStatus(runTest) {
+        if (!runTest) return "pending";
+        const normalized = String(runTest.status || "").toLowerCase();
+        return normalized || "pending";
+      }
+
+      function isTerminalStatus(status) {
+        return ["passed", "failed", "failed-soft", "timedout", "interrupted"].includes(String(status || "").toLowerCase());
+      }
+
+      function deriveDisplayStatus(runTest, runActive) {
+        if (!runTest) return "pending";
+        const liveStatus = effectiveTestStatus(runTest);
+        if (isTerminalStatus(liveStatus)) {
+          return liveStatus;
+        }
+        const hasFailedStep = Array.isArray(runTest.steps)
+          ? runTest.steps.some((step) => ["failed", "timedout", "interrupted"].includes(String(step.status || "").toLowerCase()))
+          : false;
+        if (hasFailedStep) {
+          return "failed-soft";
+        }
+        if (!runActive) {
+          const hasPassedStep = Array.isArray(runTest.steps)
+            ? runTest.steps.some((step) => String(step.status || "").toLowerCase() === "passed")
+            : false;
+          if (hasPassedStep) {
+            return "passed";
+          }
+        }
+        return liveStatus;
+      }
+
+      function syncRetainedStatuses(state, runActive) {
+        const runId = String(state?.runId || "");
+        if (runId && runId !== lastRunId) {
+          retainedStatusByPreviewKey = {};
+          lastRunId = runId;
+        }
+        const tests = state?.tests || [];
+        allPreviewKeys.forEach((key) => {
+          const preview = previewsByKey[key];
+          const runTest = resolveRunTestForPreview(preview, tests);
+          const status = deriveDisplayStatus(runTest, runActive);
+          if (isTerminalStatus(status)) {
+            retainedStatusByPreviewKey[key] = status;
+          }
+        });
+      }
+
+      function setFeedback(message, isError = false) {
+        feedback.textContent = message || "";
+        feedback.className = `feedback ${message ? (isError ? "error" : "ok") : ""}`;
+      }
+
+      function updateControlButtonStates(running, control) {
+        const isStopped = Boolean(control?.stopped);
+        const isPaused = Boolean(control?.paused);
+        const isFailureHold = Boolean(control?.failureHold);
+        pauseBtn.disabled = isStopped || !running || isPaused;
+        resumeBtn.disabled = isStopped || !running || isFailureHold || !isPaused;
+        stopBtn.disabled = !running;
+        runBtn.disabled = false;
+        runBatchBtn.disabled = false;
+        runAllBtn.disabled = false;
+      }
+
+      function renderSkipTags(control) {
+        skipTags.innerHTML = "";
+        (control.skipPatterns || []).forEach((pattern) => {
+          const wrap = document.createElement("span");
+          wrap.className = "skip-tag";
+          wrap.textContent = pattern + " ";
+          const btn = document.createElement("button");
+          btn.textContent = "x";
+          btn.style.margin = "0 0 0 6px";
+          btn.onclick = async () => {
+            await api("/api/steps/unskip", "POST", { pattern });
+            await refreshState();
+          };
+          wrap.appendChild(btn);
+          skipTags.appendChild(wrap);
+        });
+      }
+
+      function updateSpecResultIcons(state, runActive) {
+        const tests = state.tests || [];
+        allPreviewKeys.forEach((key) => {
+          const icon = specList.querySelector(`[data-icon-for="${key}"]`);
+          if (!icon) return;
+          const preview = previewsByKey[key];
+          const runTest = resolveRunTestForPreview(preview, tests);
+          const liveStatus = deriveDisplayStatus(runTest, runActive);
+          const retainedStatus = retainedStatusByPreviewKey[key] || "pending";
+          const normalizedStatus = isTerminalStatus(liveStatus) ? liveStatus : retainedStatus;
+          if (!isTerminalStatus(normalizedStatus)) {
+            icon.className = "result-icon none";
+            icon.textContent = "";
+            return;
+          }
+          if (["failed", "failed-soft", "timedout", "interrupted"].includes(normalizedStatus)) {
+            icon.className = "result-icon fail";
+            icon.textContent = "X";
+          } else if (normalizedStatus === "passed") {
+            icon.className = "result-icon pass";
+            icon.textContent = "✓";
+          } else {
+            icon.className = "result-icon none";
+            icon.textContent = "";
+          }
+        });
+
+        groupedPreviews.forEach((group) => {
+          const groupIcon = specList.querySelector(`[data-group-icon-for="${group.spec}"]`);
+          if (!groupIcon) return;
+          const childStatuses = group.keys
+            .map((key) => {
+              const preview = previewsByKey[key];
+              const runTest = resolveRunTestForPreview(preview, tests);
+              const liveStatus = deriveDisplayStatus(runTest, runActive);
+              const retainedStatus = retainedStatusByPreviewKey[key] || "pending";
+              if (isTerminalStatus(liveStatus)) return liveStatus;
+              return retainedStatus;
+            });
+          if (!childStatuses.length || childStatuses.every((s) => s === "pending")) {
+            groupIcon.className = "result-icon none";
+            groupIcon.textContent = "";
+            return;
+          }
+          if (childStatuses.some((s) => ["failed", "failed-soft", "timedout", "interrupted"].includes(s))) {
+            groupIcon.className = "result-icon fail";
+            groupIcon.textContent = "X";
+            return;
+          }
+          if (childStatuses.every((s) => s === "passed")) {
+            groupIcon.className = "result-icon pass";
+            groupIcon.textContent = "✓";
+            return;
+          }
+          groupIcon.className = "result-icon none";
+          groupIcon.textContent = "";
+        });
+      }
+
+      function resolveRunTestForPreview(preview, tests) {
+        if (!preview) return null;
+        const byKey = tests.find((t) => t.key === preview.key);
+        if (byKey) return byKey;
+        const fallback = findRuntimeForPreview(preview, { tests });
+        return fallback || null;
+      }
+
+      function findRuntimeForPreview(preview, state) {
+        const tests = state.tests || [];
+        const matches = tests.filter((t) => {
+          if (t.file !== preview.spec) return false;
+          const title = String(t.title || "");
+          const leaf = title.split(" > ").pop()?.trim() || title.trim();
+          if (title === preview.title) return true;
+          if (title.endsWith(`> ${preview.title}`)) return true;
+          return leaf === preview.title;
+        });
+        if (!matches.length) return null;
+        const running = matches.find((t) => isRuntimeTestActive(t));
+        if (running) return running;
+        matches.sort((a, b) => {
+          const bTime = Math.max(parseIso(b.endedAt), parseIso(b.startedAt));
+          const aTime = Math.max(parseIso(a.endedAt), parseIso(a.startedAt));
+          return bTime - aTime;
+        });
+        return matches[0] || null;
+      }
+
+      function formatDisplayTitle(rawTitle) {
+        const parts = String(rawTitle || "").split(" > ").map((p) => p.trim()).filter(Boolean);
+        if (!parts.length) return rawTitle || "";
+        return parts[parts.length - 1];
+      }
+
+      function formatStepLabel(rawLabel) {
+        const label = String(rawLabel || "").trim();
+        const match = label.match(/^([a-zA-Z_]\w*)\s*(.*)$/);
+        if (!match) return label;
+        const method = match[1];
+        const target = match[2].trim();
+        const map = {
+          open: "Open",
+          click: "Click",
+          type: "Type",
+          sendKeys: "Send Keys",
+          select: "Select",
+          pause: "Pause",
+          runScript: "Run Script",
+          executeScript: "Execute Script",
+          assertValue: "Assert Value",
+          assertNotPresent: "Assert Not Present",
+          waitVisible: "Wait Visible",
+          waitPresent: "Wait Present",
+          waitHidden: "Wait Hidden",
+          waitDetached: "Wait Detached"
+        };
+        const action = map[method] || method;
+        return target ? `${action}: ${target}` : action;
+      }
+
+      function humanCommand(method) {
+        const map = {
+          open: "Open",
+          click: "Click",
+          type: "Type",
+          sendKeys: "Send Keys",
+          select: "Select",
+          pause: "Pause",
+          runScript: "Run Script",
+          executeScript: "Execute Script",
+          assertValue: "Assert Value",
+          assertNotPresent: "Assert Not Present",
+          waitVisible: "Wait Visible",
+          waitPresent: "Wait Present",
+          waitHidden: "Wait Hidden",
+          waitDetached: "Wait Detached",
+          waitForElementVisible: "Wait Visible",
+          waitForElementPresent: "Wait Present",
+          waitForElementNotVisible: "Wait Hidden",
+          waitForElementNotPresent: "Wait Detached",
+          scrollToAndWaitVisible: "Scroll + Wait Visible",
+          assertElementNotPresent: "Assert Not Present",
+          loginAsDemoUser: "Login As Demo User"
+        };
+        return map[method] || method;
+      }
+
+      function cleanText(value) {
+        return String(value || "")
+          .replace(/\\+"/g, "\"")
+          .replace(/\\+'/g, "'")
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+
+      function compactScript(value) {
+        const cleaned = cleanText(value);
+        if (!cleaned) return "";
+        return cleaned.length > 48 ? `${cleaned.slice(0, 48)}...` : cleaned;
+      }
+
+      function extractTaggedStepNo(rawLine) {
+        const match = String(rawLine || "").match(/#S(\d+)/i);
+        if (!match) return "";
+        const n = Number.parseInt(match[1], 10);
+        if (!Number.isFinite(n) || n <= 0) return "";
+        return `S${String(n).padStart(2, "0")}`;
+      }
+
+      function parseStepToRow(stepInput) {
+        const label = typeof stepInput === "string" ? stepInput : String(stepInput?.label || "");
+        const stepStatus = stepInput?.status || "pending";
+        const taggedStepNo = extractTaggedStepNo(stepInput?.raw);
+        const displayStepNo = taggedStepNo || stepInput?.stepNo || "";
+        if (!label) {
+          return { stepNo: displayStepNo, line: stepInput?.line || "", command: "Step", target: "", value: "", status: stepStatus };
+        }
+
+        const eqMatch = label.match(/^(\w+)\s+(.+?)\s+<=\s+(.+)$/);
+        if (eqMatch) {
+          return {
+            line: stepInput?.line || "",
+            stepNo: displayStepNo,
+            command: humanCommand(eqMatch[1]),
+            target: cleanText(eqMatch[2]),
+            value: cleanText(eqMatch[3]),
+            status: stepStatus
+          };
+        }
+
+        const assertMatch = label.match(/^(\w+)\s+(.+?)\s+==\s+(.+)$/);
+        if (assertMatch) {
+          return {
+            line: stepInput?.line || "",
+            stepNo: displayStepNo,
+            command: humanCommand(assertMatch[1]),
+            target: cleanText(assertMatch[2]),
+            value: cleanText(assertMatch[3]),
+            status: stepStatus
+          };
+        }
+
+        const baseMatch = label.match(/^(\w+)\s*(.*)$/);
+        if (!baseMatch) {
+          return { stepNo: displayStepNo, line: stepInput?.line || "", command: "Step", target: cleanText(label), value: "", status: stepStatus };
+        }
+        const method = baseMatch[1];
+        const rawTarget = cleanText(baseMatch[2]);
+        if (method === "runScript" || method === "executeScript") {
+          return {
+            line: stepInput?.line || "",
+            stepNo: displayStepNo,
+            command: humanCommand(method),
+            target: "browser",
+            value: compactScript(rawTarget),
+            status: stepStatus
+          };
+        }
+        if (method === "pause") {
+          return {
+            line: stepInput?.line || "",
+            stepNo: displayStepNo,
+            command: humanCommand(method),
+            target: "",
+            value: rawTarget.replace(/ms$/, ""),
+            status: stepStatus
+          };
+        }
+        return {
+          line: stepInput?.line || "",
+          stepNo: displayStepNo,
+          command: humanCommand(method),
+          target: rawTarget,
+          value: "",
+          status: stepStatus
+        };
+      }
+
+      function normalizeFingerprintPart(value) {
+        return String(value || "").replace(/\s+/g, " ").trim().toLowerCase();
+      }
+
+      function stepFingerprint(stepInput) {
+        const row = parseStepToRow(stepInput);
+        const command = normalizeFingerprintPart(row.command);
+        const target = normalizeFingerprintPart(row.target);
+        const value = normalizeFingerprintPart(row.value);
+        return `${command}||${target}||${value}`;
+      }
+
+      function mergePreviewWithRuntimeSteps(previewSteps, runtimeSteps) {
+        const merged = (previewSteps || []).map((step, idx) => ({ ...step, status: "pending", stepNo: idx + 1 }));
+        if (!merged.length && runtimeSteps && runtimeSteps.length) {
+          return runtimeSteps.map((step, idx) => ({
+            ...step,
+            stepNo: idx + 1
+          }));
+        }
+        if (!runtimeSteps || !runtimeSteps.length) {
+          return merged;
+        }
+        let searchStart = 0;
+        runtimeSteps.forEach((runtimeStep) => {
+          const runtimeFingerprint = stepFingerprint(runtimeStep);
+          let matchedIdx = -1;
+          for (let idx = searchStart; idx < merged.length; idx += 1) {
+            if (stepFingerprint(merged[idx]) === runtimeFingerprint) {
+              matchedIdx = idx;
+              break;
+            }
+          }
+          if (matchedIdx < 0 && searchStart < merged.length) {
+            matchedIdx = searchStart;
+          }
+          if (matchedIdx < 0) {
+            merged.push({
+              ...runtimeStep,
+              stepNo: merged.length + 1
+            });
+            searchStart = merged.length;
+            return;
+          }
+          merged[matchedIdx] = {
+            ...merged[matchedIdx],
+            status: runtimeStep.status || merged[matchedIdx].status || "pending",
+            error: runtimeStep.error || null
+          };
+          searchStart = matchedIdx + 1;
+        });
+        // Fallback: if fingerprint matching misses due selector string normalization differences,
+        // align by position so GUI still shows pass/fail markers for executed steps.
+        const limit = Math.min(merged.length, (runtimeSteps || []).length);
+        for (let idx = 0; idx < limit; idx += 1) {
+          const runtimeStep = runtimeSteps[idx];
+          const mergedStep = merged[idx];
+          if (!runtimeStep || !mergedStep) continue;
+          const runtimeStatus = String(runtimeStep.status || "").toLowerCase();
+          const mergedStatus = String(mergedStep.status || "").toLowerCase();
+          if (mergedStatus === "pending" && runtimeStatus && runtimeStatus !== "pending") {
+            merged[idx] = {
+              ...mergedStep,
+              status: runtimeStep.status || mergedStep.status,
+              error: runtimeStep.error || mergedStep.error || null
+            };
+          }
+        }
+          // Deduplicate identical steps (by fingerprint) which can appear when
+          // preview and runtime steps differ in small ways; prefer the first
+          // occurrence but adopt any non-pending runtime status or error.
+          const unique = [];
+          const seen = new Map();
+          for (const s of merged) {
+            const fp = stepFingerprint(s);
+            if (!seen.has(fp)) {
+              seen.set(fp, unique.length);
+              unique.push(s);
+              continue;
+            }
+            const idx = seen.get(fp);
+            const existing = unique[idx];
+            const sStatus = String(s.status || "").toLowerCase();
+            const existingStatus = String(existing.status || "").toLowerCase();
+            if (existingStatus === "pending" && sStatus && sStatus !== "pending") {
+              existing.status = s.status;
+              existing.error = s.error || existing.error || null;
+            }
+          }
+
+          return unique;
+      }
+
+      function renderStepsTable(steps, parentEl) {
+        const table = document.createElement("table");
+        table.className = "steps-table";
+        table.innerHTML = `
+          <thead>
+            <tr>
+              <th>Command</th>
+              <th>Step</th>
+              <th>Target</th>
+              <th>Value</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        `;
+        const tbody = table.querySelector("tbody");
+        steps.forEach((step) => {
+          const row = parseStepToRow(step);
+          const normalizedStatus = String(row.status || "").toLowerCase();
+          const isFail = ["failed", "timedout", "interrupted"].includes(normalizedStatus);
+          const isPass = normalizedStatus === "passed";
+          const isRunning = normalizedStatus === "running";
+          const icon = isPass ? "✓" : isFail ? "X" : isRunning ? "● Running" : "";
+          const tr = document.createElement("tr");
+          tr.className = isRunning ? "step-running" : isPass ? "step-pass" : isFail ? "step-fail" : "";
+          const stepRef = `#${row.stepNo || "-"}`;
+          tr.innerHTML = `
+            <td class="command-col">${row.command}</td>
+            <td class="stepno-col">${stepRef}</td>
+            <td class="target-col">${row.target || "-"}</td>
+            <td class="value-col">${row.value || "-"}</td>
+            <td class="status-col">${icon}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+        const runningRow = table.querySelector("tr.step-running");
+        if (runningRow) {
+          runningRow.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+        parentEl.appendChild(table);
+      }
+
+      function parseIso(value) {
+        if (!value) return 0;
+        const ms = Date.parse(value);
+        return Number.isFinite(ms) ? ms : 0;
+      }
+
+      function isRuntimeTestActive(testEntry) {
+        if (!testEntry) return false;
+        if (String(testEntry.status || "").toLowerCase() === "running") return true;
+        const startedAt = parseIso(testEntry.startedAt);
+        const endedAt = parseIso(testEntry.endedAt);
+        return startedAt > 0 && endedAt === 0;
+      }
+
+      function pickFocusedRuntimeTest(state) {
+        const tests = state.tests || [];
+        if (!tests.length) return null;
+        const activeTests = tests.filter((t) => isRuntimeTestActive(t));
+        if (!activeTests.length) {
+          const started = tests.filter((t) => t.startedAt || t.endedAt);
+          if (!started.length) return null;
+          started.sort((a, b) => {
+            const bTime = Math.max(parseIso(b.endedAt), parseIso(b.startedAt));
+            const aTime = Math.max(parseIso(a.endedAt), parseIso(a.startedAt));
+            return bTime - aTime;
+          });
+          return started[0] || null;
+        }
+        const runningStepTests = activeTests.filter((t) =>
+          Array.isArray(t.steps) && t.steps.some((step) => String(step.status || "").toLowerCase() === "running")
+        );
+        if (runningStepTests.length) {
+          runningStepTests.sort((a, b) => {
+            const latestRunningStepTime = (testEntry) => {
+              const runningSteps = (testEntry.steps || []).filter(
+                (step) => String(step.status || "").toLowerCase() === "running"
+              );
+              const lastStep = runningSteps[runningSteps.length - 1];
+              return Math.max(parseIso(lastStep?.startedAt), parseIso(testEntry.startedAt), parseIso(testEntry.endedAt));
+            };
+            return latestRunningStepTime(b) - latestRunningStepTime(a);
+          });
+          return runningStepTests[0];
+        }
+        if (state.currentTestKey) {
+          const exact = activeTests.find((t) => t.key === state.currentTestKey);
+          if (exact) return exact;
+        }
+        if (activeTests.length) {
+          activeTests.sort((a, b) => {
+            const bTime = Math.max(parseIso(b.startedAt), parseIso(b.endedAt));
+            const aTime = Math.max(parseIso(a.startedAt), parseIso(a.endedAt));
+            return bTime - aTime;
+          });
+          return activeTests[0];
+        }
+        const started = tests.filter((t) => t.startedAt || t.endedAt);
+        if (!started.length) return null;
+        started.sort((a, b) => {
+          const bTime = Math.max(parseIso(b.endedAt), parseIso(b.startedAt));
+          const aTime = Math.max(parseIso(a.endedAt), parseIso(a.startedAt));
+          return bTime - aTime;
+        });
+        return started[0] || null;
+      }
+
+      function renderSelectedPreview(state) {
+        selectedPreviewContainer.innerHTML = "";
+        const previewKey = selectedPreviewKey;
+        if (!previewKey) {
+          selectedPreviewContainer.innerHTML = "<p class='meta'>Select a test on the left to view steps.</p>";
+          return;
+        }
+        const preview = previewsByKey[previewKey];
+        if (!preview) {
+          selectedPreviewContainer.innerHTML = "<p class='meta'>No preview available for this test.</p>";
+          return;
+        }
+        const item = document.createElement("div");
+        item.className = "test-item";
+        const activeRuntime = pickFocusedRuntimeTest(state);
+        const activeRuntimeKey = resolvePreviewKeyFromRuntimeTest(activeRuntime);
+        const runtime =
+          (state.tests || []).find((t) => t.key === preview.key) ||
+          findRuntimeForPreview(preview, state) ||
+          (activeRuntimeKey && activeRuntimeKey === preview.key ? activeRuntime : null);
+        item.innerHTML = `
+          <div class="test-title">
+            ${formatDisplayTitle(preview.title)}
+          </div>
+          <div class="meta">${preview.spec}</div>
+        `;
+        const tableSteps = mergePreviewWithRuntimeSteps(preview.steps, runtime && runtime.steps ? runtime.steps : []);
+        renderStepsTable(tableSteps, item);
+        selectedPreviewContainer.appendChild(item);
+      }
+
+      async function refreshState() {
+        await refreshSpecsIfChanged();
+        const data = await api(`/api/state?t=${Date.now()}`);
+        const state = data.state || {};
+        const control = data.control || {};
+        latestState = state;
+        const runActive = state.status === "running" && Boolean(data.running);
+        syncRetainedStatuses(state, runActive);
+        runMeta.textContent = `Run: ${state.status || "idle"} | Running Process: ${data.running ? "yes" : "no"} | Paused: ${control.paused ? "yes" : "no"} | Failure Hold: ${control.failureHold ? "yes" : "no"}`;
+        renderSkipTags(control);
+        updateSpecResultIcons(state, runActive);
+        updateRunningSpecHighlight(state);
+        updateControlButtonStates(Boolean(data.running), control);
+        if (control.failureHold) {
+          setFeedback("Failure hold active: browser is intentionally held open for inspection.", false);
+        }
+        renderSelectedPreview(state);
+      }
+
+      runBtn.onclick = async () => {
+        if (!selectedPreviewKey || !previewsByKey[selectedPreviewKey]) {
+          setFeedback("Select a test first.", true);
+          return;
+        }
+        const selectedPreview = previewsByKey[selectedPreviewKey];
+        const result = await api("/api/run/start", "POST", {
+          files: [selectedPreview.spec],
+          grep: selectedPreview.title,
+          headed: true
+        });
+        if (!result.ok || !result.okHttp) {
+          setFeedback(result.message || "Run request failed.", true);
+        } else {
+          setFeedback(`Run started for ${selectedPreview.title}`);
+        }
+        await refreshState();
+      };
+      runBatchBtn.onclick = async () => {
+        if (!selectedPreviewKey || !previewsByKey[selectedPreviewKey]) {
+          setFeedback("Select a subtest first.", true);
+          return;
+        }
+        const selectedPreview = previewsByKey[selectedPreviewKey];
+        const result = await api("/api/run/start", "POST", {
+          files: [selectedPreview.spec],
+          headed: true
+        });
+        if (!result.ok || !result.okHttp) {
+          setFeedback(result.message || "Run batch request failed.", true);
+        } else {
+          setFeedback(`Run batch started for ${selectedPreview.spec.split("/").pop() || selectedPreview.spec}`);
+        }
+        await refreshState();
+      };
+      runAllBtn.onclick = async () => {
+        const result = await api("/api/run/all", "POST", { headed: true });
+        if (!result.ok || !result.okHttp) {
+          setFeedback(result.message || "Run all request failed.", true);
+        } else {
+          setFeedback("Run all started.");
+        }
+        await refreshState();
+      };
+      pauseBtn.onclick = async () => {
+        const result = await api("/api/run/pause", "POST");
+        if (!result.ok || !result.okHttp) setFeedback(result.message || "Pause failed.", true);
+        await refreshState();
+      };
+      resumeBtn.onclick = async () => {
+        const result = await api("/api/run/resume", "POST");
+        if (!result.ok || !result.okHttp) setFeedback(result.message || "Resume failed.", true);
+        await refreshState();
+      };
+      stopBtn.onclick = async () => { await api("/api/run/stop", "POST"); setFeedback("Stop requested."); await refreshState(); };
+      document.getElementById("addSkipBtn").onclick = async () => {
+        const pattern = skipPatternInput.value.trim();
+        if (!pattern) return;
+        await api("/api/steps/skip", "POST", { pattern });
+        skipPatternInput.value = "";
+        await refreshState();
+      };
+
+      window.addEventListener("resize", updateResponsiveMode);
+      updateResponsiveMode();
+      loadSpecs().then(refreshState);
+      setInterval(refreshState, 1000);
+    </script>
+  </body>
+</html>
